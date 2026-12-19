@@ -78,9 +78,13 @@ class ViewerActivity : ComponentActivity() {
 
         // keep portrait (not on Android 8.0, where a see-through screen can't lock orientation)
         if (android.os.Build.VERSION.SDK_INT != 26) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        val root = FrameLayout(this)
+        // the black backdrop covers the whole screen, under the status and navigation bars too;
+        // only the content inside (root) is padded away from the bars
+        val outer = FrameLayout(this)
         backdrop = View(this).apply { setBackgroundColor(Color.BLACK) }
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        outer.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        val root = FrameLayout(this)
+        outer.addView(root, FrameLayout.LayoutParams(-1, -1))
         pager = ViewPager2(this).apply {
             adapter = this@ViewerActivity.adapter
             offscreenPageLimit = 1
@@ -187,7 +191,7 @@ class ViewerActivity : ComponentActivity() {
         root.addView(bottomCol, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         bottomBar = bottomCol
 
-        setContentView(root)
+        setContentView(outer)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(0, bars.top, 0, bars.bottom)
