@@ -51,7 +51,7 @@
         <activity
             android:name=".ViewerActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:theme="@style/ViewerTheme" />
 
         <activity
             android:name=".AlbumActivity"

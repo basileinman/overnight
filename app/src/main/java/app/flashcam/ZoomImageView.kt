@@ -20,6 +20,13 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
     /** Hold then slide: phase 0 = start, 1 = moving (dy px, up = positive), 2 = released. */
     var onHoldDrag: ((phase: Int, dy: Float) -> Unit)? = null
     var onTap: (() -> Unit)? = null   // single tap (after double-tap is ruled out)
+    /**
+     * One-finger vertical drag when not zoomed: phase 0 = start, 1 = moving, 2 = released.
+     * dy = px from where the finger went down (down = positive); vy = release speed in px/s.
+     */
+    var onVerticalDrag: ((phase: Int, dy: Float, vy: Float) -> Unit)? = null
+    private var vDrag = false
+    private var vTracker: android.view.VelocityTracker? = null
     private var holding = false
     private var holdDownX = 0f
     private var holdDownY = 0f
@@ -92,6 +99,7 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
     })
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (handleVertical(event)) return true
         if (onHoldDrag != null) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -114,6 +122,47 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
         if (!scaleDetector.isInProgress) gestures.onTouchEvent(event)
         if (isZoomed || event.pointerCount > 1) parent?.requestDisallowInterceptTouchEvent(true)
         return true
+    }
+
+    /** Claims a mostly-vertical one-finger drag (swipe up for info, down to close). */
+    private fun handleVertical(e: MotionEvent): Boolean {
+        val cb = onVerticalDrag ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                vDrag = false
+                vTracker?.recycle(); vTracker = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
+                holdDownX = e.x; holdDownY = e.y
+                return false
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (vDrag) { vDrag = false; cb(2, 0f, 0f) }
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                vTracker?.addMovement(e)
+                val dx = e.x - holdDownX; val dy = e.y - holdDownY
+                if (!vDrag && !holding && !isZoomed && e.pointerCount == 1 &&
+                    kotlin.math.abs(dy) > slop * 1.5f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f) {
+                    vDrag = true
+                    removeCallbacks(holdStart)
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    cb(0, dy, 0f)
+                }
+                if (vDrag) { cb(1, dy, 0f); return true }
+                return false
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!vDrag) return false
+                vTracker?.addMovement(e)
+                vTracker?.computeCurrentVelocity(1000)
+                val vy = if (e.actionMasked == MotionEvent.ACTION_CANCEL) 0f else (vTracker?.yVelocity ?: 0f)
+                vDrag = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                cb(2, e.y - holdDownY, vy)
+                return true
+            }
+        }
+        return vDrag
     }
 
     override fun setImageBitmap(bm: android.graphics.Bitmap?) {

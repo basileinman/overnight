@@ -76,7 +76,11 @@ class ViewerActivity : ComponentActivity() {
         favOnly = intent.getBooleanExtra(GalleryActivity.EXTRA_FAV_ONLY, false)
         val startIndex = intent.getIntExtra(GalleryActivity.EXTRA_INDEX, 0)
 
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        // keep portrait (not on Android 8.0, where a see-through screen can't lock orientation)
+        if (android.os.Build.VERSION.SDK_INT != 26) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val root = FrameLayout(this)
+        backdrop = View(this).apply { setBackgroundColor(Color.BLACK) }
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         pager = ViewPager2(this).apply {
             adapter = this@ViewerActivity.adapter
             offscreenPageLimit = 1
@@ -99,20 +103,17 @@ class ViewerActivity : ComponentActivity() {
         // top: CLOSE   001   EDIT
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(14), dp(22), dp(14))
+            setPadding(dp(6), 0, dp(6), 0)   // the buttons carry the padding, so their tap areas are big
         }
-        val close = label("CLOSE", ORANGE).apply { setOnClickListener { finish() } }
+        val close = label("CLOSE", ORANGE).apply { pad(16, 16, 16, 16); setOnClickListener { finish() } }
         numText = label("", 0x99FFFFFF.toInt()).apply { gravity = Gravity.CENTER }
         showInfo = getSharedPreferences("flashcam", MODE_PRIVATE).getBoolean("showInfo", false)
         infoBtn = label("INFO", Color.WHITE).apply {
-            setPadding(0, 0, dp(22), 0)
-            setOnClickListener {
-                showInfo = !showInfo
-                getSharedPreferences("flashcam", MODE_PRIVATE).edit().putBoolean("showInfo", showInfo).apply()
-                updateBars()
-            }
+            pad(16, 16, 11, 16)
+            setOnClickListener { if (showInfo) closeInfo() else openInfo() }
         }
         val edit = label("EDIT", Color.WHITE).apply {
+            pad(11, 16, 16, 16)
             setOnClickListener {
                 val p = current() ?: return@setOnClickListener
                 stopLoop()
@@ -130,11 +131,11 @@ class ViewerActivity : ComponentActivity() {
         // bottom: SHARE   ♥   DELETE   (+ LOOP for bursts)
         val bottomCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         loopBtn = label("▶ PLAY", Color.WHITE).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            pad(18, 12, 18, 12)
             setOnClickListener { if (looping) stopLoop() else startLoop() }
         }
         gifBtn = label("SAVE GIF", Ui.DIM).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            pad(18, 12, 18, 12)
             setOnClickListener { exportGif() }
         }
         val burstRow = LinearLayout(this).apply {
@@ -145,14 +146,16 @@ class ViewerActivity : ComponentActivity() {
         burstControls = burstRow
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(18))
+            setPadding(dp(6), 0, dp(6), 0)
         }
         val share = label("SHARE", Color.WHITE).apply {
+            pad(16, 18, 16, 18)
             setOnClickListener { current()?.let { RollActions.share(this@ViewerActivity, listOf(it.uri)) } }
         }
         heartIcon = Ui.IconDrawable(this, Ui.Icon.HEART, Color.WHITE)
         heart = ImageView(this).apply {
             setImageDrawable(heartIcon)
+            pad(0, 18, 0, 18)
             contentDescription = "Favorite"
             setOnClickListener {
                 val p = current() ?: return@setOnClickListener
@@ -162,6 +165,7 @@ class ViewerActivity : ComponentActivity() {
         }
         val del = label("DELETE", Color.WHITE).apply {
             gravity = Gravity.END
+            pad(16, 18, 16, 18)
             setOnClickListener {
                 val p = current() ?: return@setOnClickListener
                 stopLoop()
@@ -169,7 +173,7 @@ class ViewerActivity : ComponentActivity() {
             }
         }
         bottom.addView(share, LinearLayout.LayoutParams(0, -2, 1f))
-        bottom.addView(heart, LinearLayout.LayoutParams(0, dp(26), 1f))
+        bottom.addView(heart, LinearLayout.LayoutParams(0, dp(62), 1f))
         bottom.addView(del, LinearLayout.LayoutParams(0, -2, 1f))
         infoPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -239,11 +243,74 @@ class ViewerActivity : ComponentActivity() {
     private var bottomBar: View? = null
     private var chromeHidden = false
 
-    /** With shot info open, a tap anywhere on the photo just closes it. */
+    private lateinit var backdrop: View
+
+    private fun View.pad(l: Int, t: Int, r: Int, b: Int) = setPadding(dp(l), dp(t), dp(r), dp(b))
+
+    private fun saveInfoPref() = getSharedPreferences("flashcam", MODE_PRIVATE).edit().putBoolean("showInfo", showInfo).apply()
+
+    /** Shot info slides up from the bottom. */
+    private fun openInfo() {
+        if (showInfo) return
+        showInfo = true; saveInfoPref()
+        if (chromeHidden) toggleChrome()
+        infoPanel.alpha = 0f
+        infoPanel.translationY = dp(40).toFloat()
+        updateBars()   // loads the info, then makes the panel visible
+        infoPanel.animate().alpha(1f).translationY(0f).setDuration(220)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    /** With shot info open, a tap anywhere on the photo (or a swipe down) just closes it. */
     private fun closeInfo() {
-        showInfo = false
-        getSharedPreferences("flashcam", MODE_PRIVATE).edit().putBoolean("showInfo", false).apply()
-        updateBars()
+        if (!showInfo) return
+        showInfo = false; saveInfoPref()
+        infoBtn.setTextColor(Color.WHITE)
+        infoPanel.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(180)
+            .withEndAction { infoPanel.visibility = View.GONE; infoPanel.alpha = 1f; infoPanel.translationY = 0f }.start()
+    }
+
+    /**
+     * Swipe up = shot info. Swipe down = close info if it's open, otherwise shrink the photo
+     * away and go back to the roll (it shows through behind, like Google Photos).
+     */
+    private fun verticalDrag(v: ZoomImageView, phase: Int, dy: Float, vy: Float) {
+        val h = pager.height.coerceAtLeast(1).toFloat()
+        val dismissing = !showInfo && dy > 0
+        when (phase) {
+            0, 1 -> {
+                v.animate().cancel()
+                if (dismissing) {
+                    // follow the finger, shrink a little, let the roll show through
+                    val f = (dy / h).coerceIn(0f, 1f)
+                    v.translationY = dy
+                    v.scaleX = 1f - f * 0.35f; v.scaleY = v.scaleX
+                    backdrop.alpha = 1f - f * 1.6f
+                    listOfNotNull(topBar, bottomBar).forEach { it.alpha = if (chromeHidden) 0f else (1f - f * 4f).coerceAtLeast(0f) }
+                } else {
+                    // up (or down while info is open): a little give, then it settles
+                    v.translationY = dy * 0.25f
+                }
+            }
+            2 -> {
+                val far = dp(110).toFloat(); val fast = dp(900).toFloat()
+                when {
+                    dismissing && (dy > far || vy > fast) -> {
+                        v.animate().translationY(h).scaleX(0.6f).scaleY(0.6f).alpha(0f).setDuration(180).start()
+                        backdrop.animate().alpha(0f).setDuration(180).withEndAction {
+                            finish(); overridePendingTransition(0, 0)
+                        }.start()
+                        return
+                    }
+                    !dismissing && showInfo && (dy > dp(50) || vy > fast) -> closeInfo()
+                    !showInfo && (dy < -dp(50) || vy < -fast) -> openInfo()
+                }
+                v.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(200)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                backdrop.animate().alpha(1f).setDuration(200).start()
+                if (!chromeHidden) listOfNotNull(topBar, bottomBar).forEach { it.animate().alpha(1f).setDuration(200).start() }
+            }
+        }
     }
 
     /** Tap the photo to hide or show all the buttons. */
@@ -443,11 +510,14 @@ class ViewerActivity : ComponentActivity() {
                 onTap = { if (showInfo) closeInfo() else toggleChrome() }
             }
             v.onHoldDrag = { phase, dy -> holdExposure(v, phase, dy) }
+            v.onVerticalDrag = { phase, dy, vy -> verticalDrag(v, phase, dy, vy) }
             return PageHolder(v)
         }
         override fun onBindViewHolder(h: PageHolder, position: Int) {
             val p = photos[position]
             h.img.tag = p.id
+            h.img.animate().cancel()
+            h.img.translationY = 0f; h.img.scaleX = 1f; h.img.scaleY = 1f; h.img.alpha = 1f
             h.img.setImageDrawable(null)
             loader.execute {
                 val bmp = Roll.decodeSampled(this@ViewerActivity, p.uri, 2400) ?: return@execute

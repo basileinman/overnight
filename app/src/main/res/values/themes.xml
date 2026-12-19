@@ -5,4 +5,9 @@
         <item name="android:navigationBarColor">@android:color/black</item>
         <item name="android:colorAccent">#FF7A1F</item>
     </style>
+    <!-- Viewer sits over the roll so swiping a photo down reveals the grid behind it -->
+    <style name="ViewerTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>
