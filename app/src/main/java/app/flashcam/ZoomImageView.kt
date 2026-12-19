@@ -26,6 +26,8 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
      */
     var onVerticalDrag: ((phase: Int, dy: Float, vy: Float) -> Unit)? = null
     private var vDrag = false
+    private var vDownRawX = 0f
+    private var vDownRawY = 0f
     private var vTracker: android.view.VelocityTracker? = null
     private var holding = false
     private var holdDownX = 0f
@@ -130,8 +132,8 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 vDrag = false
-                vTracker?.recycle(); vTracker = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
-                holdDownX = e.x; holdDownY = e.y
+                vTracker?.recycle(); vTracker = android.view.VelocityTracker.obtain().also { track(it, e) }
+                vDownRawX = e.rawX; vDownRawY = e.rawY
                 return false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -139,8 +141,9 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
-                vTracker?.addMovement(e)
-                val dx = e.x - holdDownX; val dy = e.y - holdDownY
+                vTracker?.let { track(it, e) }
+                // screen coordinates: the photo itself moves while dragging, so its own would feed back
+                val dx = e.rawX - vDownRawX; val dy = e.rawY - vDownRawY
                 if (!vDrag && !holding && !isZoomed && e.pointerCount == 1 &&
                     kotlin.math.abs(dy) > slop * 1.5f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f) {
                     vDrag = true
@@ -153,16 +156,20 @@ class ZoomImageView(ctx: Context) : ImageView(ctx) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!vDrag) return false
-                vTracker?.addMovement(e)
+                vTracker?.let { track(it, e) }
                 vTracker?.computeCurrentVelocity(1000)
                 val vy = if (e.actionMasked == MotionEvent.ACTION_CANCEL) 0f else (vTracker?.yVelocity ?: 0f)
                 vDrag = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                cb(2, e.y - holdDownY, vy)
+                cb(2, e.rawY - vDownRawY, vy)
                 return true
             }
         }
         return vDrag
+    }
+
+    private fun track(t: android.view.VelocityTracker, e: MotionEvent) {
+        val c = MotionEvent.obtain(e); c.setLocation(e.rawX, e.rawY); t.addMovement(c); c.recycle()
     }
 
     override fun setImageBitmap(bm: android.graphics.Bitmap?) {

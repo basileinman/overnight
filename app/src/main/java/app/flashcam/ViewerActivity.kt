@@ -281,8 +281,11 @@ class ViewerActivity : ComponentActivity() {
     private fun verticalDrag(v: ZoomImageView, phase: Int, dy: Float, vy: Float) {
         val h = pager.height.coerceAtLeast(1).toFloat()
         val dismissing = !showInfo && dy > 0
+        val layered = listOfNotNull(v, topBar, bottomBar)
         when (phase) {
             0, 1 -> {
+                // draw the moving pieces from GPU layers while dragging, so each frame is cheap
+                if (phase == 0) layered.forEach { it.setLayerType(View.LAYER_TYPE_HARDWARE, null) }
                 v.animate().cancel()
                 if (dismissing) {
                     // follow the finger, shrink a little, let the roll show through
@@ -310,7 +313,8 @@ class ViewerActivity : ComponentActivity() {
                     !showInfo && (dy < -dp(50) || vy < -fast) -> openInfo()
                 }
                 v.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(200)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { layered.forEach { it.setLayerType(View.LAYER_TYPE_NONE, null) } }.start()
                 backdrop.animate().alpha(1f).setDuration(200).start()
                 if (!chromeHidden) listOfNotNull(topBar, bottomBar).forEach { it.animate().alpha(1f).setDuration(200).start() }
             }

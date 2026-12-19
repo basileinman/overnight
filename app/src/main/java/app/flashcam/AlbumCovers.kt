@@ -24,6 +24,7 @@ object Thumbs {
     }
 
     fun get(id: Long): Bitmap? = cache.get(id)
+    fun forget(id: Long) { cache.remove(id) }
 
     fun load(ctx: Context, p: Roll.Photo, edge: Int = 360, done: (Bitmap) -> Unit) {
         cache.get(p.id)?.let { done(it); return }

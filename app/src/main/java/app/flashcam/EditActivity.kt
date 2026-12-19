@@ -166,7 +166,7 @@ class EditActivity : ComponentActivity() {
             try {
                 val bytes = PhotoEdits.render(this, uri) { PhotoEdits.applyLut(it, t) } ?: throw IllegalStateException("decode")
                 val wrote = try {
-                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null
+                    (contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null).also { if (it) Changed.mark(uri) }
                 } catch (_: Throwable) { false }
                 if (!wrote) saveCopy(bytes)
                 main.post { finish() }

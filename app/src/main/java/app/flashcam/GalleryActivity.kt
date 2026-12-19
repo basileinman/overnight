@@ -219,7 +219,8 @@ class GalleryActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (resumedOnce) cache.evictAll()  // pick up edits/deletes made in the viewer
+        // refresh only photos edited in place; everything else keeps its thumbnail (no black flash)
+        if (resumedOnce) Changed.take().forEach { cache.remove(it); Thumbs.forget(it) }
         resumedOnce = true
         reload()
         askPhotoAccessOnce()

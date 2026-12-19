@@ -77,6 +77,8 @@ object PhotoEdits {
         out.recycle()
         if (orig != null) PhotoMeta.copy(orig, tmp)
         val bytes = tmp.readBytes(); tmp.delete()
-        return try { ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null } catch (_: Throwable) { false }
+        return try {
+            (ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null).also { if (it) Changed.mark(uri) }
+        } catch (_: Throwable) { false }
     }
 }
