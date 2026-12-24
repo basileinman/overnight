@@ -1,0 +1,22 @@
+v0.46
+- What's new now shows up after each update (this!)
+- Favorites, albums and settings back up to your Google account
+- The latest-photo thumbnail fills its corner cleanly, no border lines
+
+v0.45
+- Fixed the camera sometimes freezing after looking at photos
+
+v0.44
+- Smoother swipe down to close a photo
+- No more black flash when going back to the roll
+
+v0.43
+- Swipe up on a photo for shot info, swipe down to close it
+- Bigger tap areas for the buttons in the photo viewer
+
+v0.41
+- Checks for updates when you open the app, once a day
+
+v0.40
+- Albums: your nights out, your rolls and your own albums
+- LED date stamps, stacks or film strips, and Share all

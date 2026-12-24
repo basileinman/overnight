@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: back up settings, favorites, albums and looks; never photos or unfinished rolls -->
+<full-backup-content>
+    <include domain="sharedpref" path="flashcam.xml" />
+    <include domain="sharedpref" path="flashcam_albums.xml" />
+    <include domain="sharedpref" path="flashcam_roll.xml" />
+    <include domain="sharedpref" path="flashcam_look.xml" />
+</full-backup-content>

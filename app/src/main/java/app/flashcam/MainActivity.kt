@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         hint.alpha = 1f
         refreshUi()
         maybeShowIntro()
-        if (introView == null && !secureMode) Settings.checkOnLaunch(this)
+        if (introView == null && !secureMode) { WhatsNew.showIfUpdated(this); Settings.checkOnLaunch(this) }
         // Back after a while (or first launch): re-pick NIGHT/DAY from the clock.
         // A manual switch sticks while you keep using the app.
         val away = System.currentTimeMillis() - prefs.getLong("pausedAt", 0L)
@@ -750,7 +750,7 @@ class MainActivity : ComponentActivity() {
             colorFilter = android.graphics.ColorMatrixColorFilter(cm)
         }
         // match the thumbnail frame's rounded corners
-        val r = size * 16.5f / 53f
+        val r = size * 16f / 56f
         c.clipPath(android.graphics.Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, android.graphics.Path.Direction.CW) })
         // two upscale passes for a smooth blur; drawn larger than the frame so the soft edges fall outside it
         val mid = Bitmap.createScaledBitmap(tiny, 32, 32, true)

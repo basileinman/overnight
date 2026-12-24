@@ -33,7 +33,7 @@ jobs:
         run: gradle assembleRelease --stacktrace --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk Overnight-v0.45.${{ github.run_number }}.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Overnight-v0.46.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,3 +46,4 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Overnight build ${{ github.run_number }}
           files: Overnight-*.apk
+          body_path: app/src/main/assets/whats_new.txt

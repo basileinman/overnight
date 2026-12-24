@@ -135,6 +135,7 @@ object Settings {
             act.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + act.packageName)))
         }
         note("Turn on Photos access if older Overnight photos don't show in the roll.")
+        action("WHAT'S NEW") { d.dismiss(); WhatsNew.showRecent(act) }
         action("SHOW INTRO AGAIN") {
             setIntroSeen(ctx, false); d.dismiss()
             Toast.makeText(ctx, "The intro shows next time you open the camera", Toast.LENGTH_SHORT).show()
@@ -278,12 +279,15 @@ object Settings {
     private fun parseVer(s: String?) = s?.let { Regex("(\\d+)\\.(\\d+)").find(it) }?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
 
     /** Newest release on GitHub as (version, apk url), or null if it can't be reached. Blocking. */
+    private var lastReleaseNotes = ""
+
     private fun latestRelease(): Pair<Pair<Int, Int>, String>? = try {
         val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
         c.connectTimeout = 6000; c.readTimeout = 6000
         c.setRequestProperty("Accept", "application/vnd.github+json")
         if (c.responseCode != 200) null else {
             val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            lastReleaseNotes = j.optString("body", "")
             val assets = j.optJSONArray("assets")
             var found: Pair<Pair<Int, Int>, String>? = null
             for (i in 0 until (assets?.length() ?: 0)) {
@@ -315,7 +319,12 @@ object Settings {
             if (p.getString("skippedVersion", null) == tag) return@Thread
             main.post {
                 if (act.isFinishing || act.isDestroyed) return@post
-                FlashDialog.show(act, "v$tag is out", "You have v${versionName(act)}. Download the new APK, then open it to update. Your photos and albums stay.",
+                // release notes come from the same whats_new.txt, so show what's coming
+                val newer = WhatsNew.parse(lastReleaseNotes).filter {
+                    compareValuesBy(parseVer(it.version) ?: (0 to 0), mine, { v -> v.first }, { v -> v.second }) > 0
+                }.take(3)
+                val notes = if (newer.isEmpty()) "" else WhatsNew.format(newer) + "\n\n"
+                FlashDialog.show(act, "v$tag is out", notes + "You have v${versionName(act)}. Download the new APK, then open it to update. Your photos and albums stay.",
                     listOf(
                         FlashDialog.Option("Download", FlashDialog.Style.PRIMARY) { open(act, url) },
                         FlashDialog.Option("Skip this version") { p.edit().putString("skippedVersion", tag).apply() },
