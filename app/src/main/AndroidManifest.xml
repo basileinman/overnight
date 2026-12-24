@@ -56,6 +56,11 @@
             android:theme="@style/ViewerTheme" />
 
         <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".AlbumActivity"
             android:exported="false"
             android:screenOrientation="portrait" />

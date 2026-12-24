@@ -1,3 +1,7 @@
+v0.47
+- New animated "How it works" guide: tap, exposure, shot modes, Blur vs Drag, Night/Day and rolls
+- Find it any time in Settings → How it works
+
 v0.46
 - What's new now shows up after each update (this!)
 - Favorites, albums and settings back up to your Google account

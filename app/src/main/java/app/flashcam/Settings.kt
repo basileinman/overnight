@@ -136,9 +136,9 @@ object Settings {
         }
         note("Turn on Photos access if older Overnight photos don't show in the roll.")
         action("WHAT'S NEW") { d.dismiss(); WhatsNew.showRecent(act) }
-        action("SHOW INTRO AGAIN") {
-            setIntroSeen(ctx, false); d.dismiss()
-            Toast.makeText(ctx, "The intro shows next time you open the camera", Toast.LENGTH_SHORT).show()
+        action("HOW IT WORKS") {
+            d.dismiss()
+            ctx.startActivity(Intent(ctx, GuideActivity::class.java).putExtra(GuideActivity.EXTRA_FROM_SETTINGS, true))
         }
         lateinit var updateRight: TextView
         updateRight = action("CHECK FOR UPDATES") { checkForUpdate(act, updateRight) }

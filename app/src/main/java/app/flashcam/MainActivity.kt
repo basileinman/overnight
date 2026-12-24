@@ -286,51 +286,12 @@ class MainActivity : ComponentActivity() {
 
     private var introView: View? = null
 
-    private fun maybeShowIntro() {
-        if (Settings.introSeen(this) || introView != null || secureMode) return
-        val pages = listOf(
-            "OVERNIGHT" to "A flash camera with a film look. Tap anywhere on the viewfinder to shoot. The flash fires the instant you tap.",
-            "EXPOSURE" to "Hold the viewfinder, then slide up to brighten or down to darken.",
-            "NIGHT / DAY" to "NIGHT uses the flash, DAY doesn't. It switches by itself with the light. Tap it to choose by hand.",
-            "ROLLS" to "Load a roll and your shots stay hidden until it's finished. It develops at 8 AM. Settings are behind the gear on the roll page.",
-        )
-        var page = 0
-        val dp = { v: Int -> Ui.dpi(this, v) }
-        val title = Ui.text(this, "", Ui.TITLE, ORANGE)
-        val body = Ui.body(this, "", 14f, Ui.SOFT).apply { setPadding(0, dp(12), 0, 0) }
-        val dots = Ui.text(this, "", Ui.SMALL, Ui.DIM).apply { setPadding(0, dp(28), 0, 0) }
-        val next = Ui.text(this, "", Ui.BUTTON, ORANGE).apply {
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, dp(14), 0, dp(14))
-            background = Ui.button(this@MainActivity, true)
-        }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(34), 0, dp(34), dp(48))
-            gravity = android.view.Gravity.BOTTOM
-            setBackgroundColor(0xF2000000.toInt())
-            isClickable = true
-            addView(title); addView(body); addView(dots)
-            addView(next, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        }
-        fun render() {
-            title.text = pages[page].first
-            body.text = pages[page].second
-            dots.text = pages.indices.joinToString("  ") { if (it == page) "●" else "○" }
-            next.text = if (page == pages.size - 1) "START SHOOTING" else "NEXT"
-        }
-        val advance = {
-            if (page < pages.size - 1) { page++; render() }
-            else {
-                Settings.setIntroSeen(this, true)
-                col.animate().alpha(0f).setDuration(200).withEndAction { (root as FrameLayout).removeView(col); introView = null }.start()
-            }
-        }
-        next.setOnClickListener { advance() }
-        col.setOnClickListener { advance() }
-        render()
-        (root as FrameLayout).addView(col, FrameLayout.LayoutParams(-1, -1))
-        introView = col
+    /** First launch: the animated "How it works" guide (also in Settings). Returns true if it opened. */
+    private fun maybeShowIntro(): Boolean {
+        if (Settings.introSeen(this) || secureMode) return false
+        startActivity(Intent(this, GuideActivity::class.java))
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -355,8 +316,8 @@ class MainActivity : ComponentActivity() {
         hint.visibility = if (prefs.getInt("shotsTaken", 0) < HINT_SHOTS) View.VISIBLE else View.GONE
         hint.alpha = 1f
         refreshUi()
-        maybeShowIntro()
-        if (introView == null && !secureMode) { WhatsNew.showIfUpdated(this); Settings.checkOnLaunch(this) }
+        val guide = maybeShowIntro()
+        if (!guide && !secureMode) { WhatsNew.showIfUpdated(this); Settings.checkOnLaunch(this) }
         // Back after a while (or first launch): re-pick NIGHT/DAY from the clock.
         // A manual switch sticks while you keep using the app.
         val away = System.currentTimeMillis() - prefs.getLong("pausedAt", 0L)
