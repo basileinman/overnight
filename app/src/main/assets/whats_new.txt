@@ -1,3 +1,6 @@
+v0.48
+- A more polished How it works: real-looking flash photos, the camera screen itself, and clearer rolls (hidden until 8 AM)
+
 v0.47
 - New animated "How it works" guide: tap, exposure, shot modes, Blur vs Drag, Night/Day and rolls
 - Find it any time in Settings → How it works

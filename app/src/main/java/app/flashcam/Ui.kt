@@ -78,7 +78,7 @@ object Ui {
 
     // ---------- drawn icons ----------
 
-    enum class Icon { SINGLE, BURST, DOUBLE, NO_EFFECT, BLUR, DRAG, GEAR, HEART, HEART_FILLED }
+    enum class Icon { SINGLE, BURST, DOUBLE, NO_EFFECT, BLUR, DRAG, GEAR, HEART, HEART_FILLED, EYE_OFF }
 
     /** Simple line icons drawn in code (no image files), tinted by [color]. */
     class IconDrawable(private val ctx: Context, var icon: Icon, var color: Int) : Drawable() {
@@ -138,6 +138,18 @@ object Ui {
                     }
                     if (icon == Icon.HEART_FILLED) c.drawPath(h, fill)
                     c.drawPath(h, p)
+                }
+                Icon.EYE_OFF -> {
+                    // an eye with a slash through it: hidden
+                    val eye = Path().apply {
+                        moveTo(cx - 9f * u, cy)
+                        quadTo(cx, cy - 8f * u, cx + 9f * u, cy)
+                        quadTo(cx, cy + 8f * u, cx - 9f * u, cy)
+                        close()
+                    }
+                    c.drawPath(eye, p)
+                    c.drawCircle(cx, cy, 2.6f * u, p)
+                    c.drawLine(cx - 8f * u, cy + 7f * u, cx + 8f * u, cy - 7f * u, p)
                 }
                 Icon.GEAR -> {
                     // one continuous outline: 6 squared teeth on a body, hollow center
