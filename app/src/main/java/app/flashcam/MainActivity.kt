@@ -227,7 +227,7 @@ class MainActivity : ComponentActivity() {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { openCamera() }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { engine.applyTransform() }
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean = true
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) { previewFrames++ }
         }
 
         orientationListener = object : OrientationEventListener(this) {
@@ -347,6 +347,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumedNow = true
+        watchdogTries = 0
         val wasAuto = autoFocus; val wasFar = far
         loadSettings()
         if (cameraReady && (wasAuto != autoFocus || wasFar != far)) engine.reconfigure(camConfig())
@@ -382,6 +384,8 @@ class MainActivity : ComponentActivity() {
         main.removeCallbacks(lightTick)
         orientationListener.disable()
         cameraReady = false
+        isResumedNow = false
+        main.removeCallbacks(previewWatchdog)
         engine.close()
     }
 
@@ -406,12 +410,25 @@ class MainActivity : ComponentActivity() {
     private fun openCamera() {
         if (!hasPerms() || !texture.isAvailable) return
         cameraReady = false
+        previewFrames = 0
         engine.open(
             camConfig(),
             onReady = { cameraReady = true },
             onError = { msg -> toast(msg) },
         )
+        main.removeCallbacks(previewWatchdog)
+        main.postDelayed(previewWatchdog, 2200)
     }
+
+    /** Safety net: if the preview hasn't drawn a frame shortly after opening, reopen it (twice at most). */
+    private var previewFrames = 0
+    private var watchdogTries = 0
+    private val previewWatchdog = Runnable {
+        if (!isResumedNow || !texture.isAvailable) return@Runnable
+        if (previewFrames > 0) { watchdogTries = 0; return@Runnable }
+        if (watchdogTries++ < 2) reopen()
+    }
+    private var isResumedNow = false
 
     private fun reopen() {
         engine.close()

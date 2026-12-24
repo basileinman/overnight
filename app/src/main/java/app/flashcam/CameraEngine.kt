@@ -60,6 +60,10 @@ class CameraEngine(context: Context, private val textureView: TextureView) {
     private val manager = context.getSystemService(CameraManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
+    /** Only one open or close at a time; an open in flight finishes before a close runs. */
+    private val openLock = java.util.concurrent.Semaphore(1)
+    /** Bumped on every open/close, so callbacks from an older open close their camera instead of using it. */
+    @Volatile private var generation = 0
     private var handler: Handler? = null
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
@@ -153,24 +157,34 @@ class CameraEngine(context: Context, private val textureView: TextureView) {
 
         main.post { applyTransform() }
 
+        val myGen = generation
         try {
+            if (!openLock.tryAcquire(2500, java.util.concurrent.TimeUnit.MILLISECONDS)) { onError("Camera busy, try again"); return }
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(cam: CameraDevice) {
+                    if (myGen != generation) { cam.close(); openLock.release(); return }   // a stale open: let it go
                     device = cam
+                    openLock.release()
                     startSession(onReady, onError)
                 }
-                override fun onDisconnected(cam: CameraDevice) { cam.close(); device = null }
+                override fun onDisconnected(cam: CameraDevice) {
+                    cam.close(); if (myGen == generation) device = null; openLock.release()
+                }
                 override fun onError(cam: CameraDevice, error: Int) {
-                    cam.close(); device = null
-                    main.post { onError("Camera error $error") }
+                    cam.close(); if (myGen == generation) device = null; openLock.release()
+                    if (myGen == generation) main.post { onError("Camera error $error") }
                 }
             }, h)
         } catch (t: Throwable) {
+            openLock.release()
             onError("Can't open camera: ${t.message}")
         }
     }
 
     fun close() {
+        // wait for an open that's in flight to land, so its camera gets closed here too
+        val locked = try { openLock.tryAcquire(2500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { false }
+        generation++
         try { session?.close() } catch (_: Throwable) {}
         try { device?.close() } catch (_: Throwable) {}
         try { reader?.close() } catch (_: Throwable) {}
@@ -178,6 +192,7 @@ class CameraEngine(context: Context, private val textureView: TextureView) {
         previewSurface?.release(); previewSurface = null
         thread?.quitSafely(); thread = null; handler = null
         pending = null
+        if (locked) openLock.release()
     }
 
     private fun pickCamera(): String? {
