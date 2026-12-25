@@ -88,6 +88,16 @@ class GuideStage(ctx: Context) : View(ctx) {
     /** Flash brightness, ms after it fired. */
     private fun flashA(since: Long) = if (since < 0) 0f else max(0f, 1f - since / 340f).let { it * it }
 
+    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val shotCache = HashMap<String, Bitmap>()
+
+    /** The photo drawn once into a bitmap (for effects that draw it many times). */
+    private fun cachedShot(w: Int, h: Int, lit: Float): Bitmap = shotCache.getOrPut("$w:$h:$lit") {
+        val b = Bitmap.createBitmap(max(1, w), max(1, h), Bitmap.Config.ARGB_8888)
+        shot(Canvas(b), RectF(0f, 0f, w.toFloat(), h.toFloat()), lit, grainOn = false)
+        b
+    }
+
     // ---------- the tiny photo ----------
 
     private data class Light(val x: Float, val y: Float, val r: Float, val color: Int)
@@ -299,7 +309,7 @@ class GuideStage(ctx: Context) : View(ctx) {
         corners(c, p.finder)
         if (t in 450..900) ripple(c, p.finder.centerX(), p.finder.centerY() + p.finder.height() * 0.12f, ramp(t, 450, 900))
         flashBurst(c, p.finder, flashA(t - fire))
-        ledText(c, "0 MS", p.finder.centerX(), p.finder.top + 22 * d, 11f, if (t in fire..1700) 1f - ramp(t, 1400, 1700) else 0f)
+        if (t in fire..1700) label(c, "0 ms", p.finder.centerX(), p.finder.top + 22 * d, 11f, alpha(ORANGE, 1f - ramp(t, 1400, 1700)))
         // the photo lifts out of the viewfinder and shrinks into the thumbnail
         val go = easeInOut(ramp(t, 1500, 2300))
         if (t in 1500..2300) {
@@ -350,35 +360,53 @@ class GuideStage(ctx: Context) : View(ctx) {
         c.drawCircle(p.finder.right - 26 * d, fy, 16 * d, grad)
     }
 
-    /** SINGLE / BURST / DOUBLE: flash sparks on a timeline, and the prints you get. */
+    /**
+     * SINGLE / BURST / DOUBLE. Burst is one press that fires five flashes on its own (one line);
+     * double is two separate presses (two lines, each with its own tap).
+     */
     private fun drawModes(c: Canvas, t: Long) {
         val rows = listOf(Ui.Icon.SINGLE to "SINGLE", Ui.Icon.BURST to "BURST ×5", Ui.Icon.DOUBLE to "DOUBLE")
-        val flashes = listOf(listOf(0.10f), listOf(0.10f, 0.24f, 0.38f, 0.52f, 0.66f), listOf(0.14f, 0.60f))
+        // each row: segments of timeline (start, end) and flashes within them; a tap starts every segment
+        val segs = listOf(
+            listOf(0.0f to 0.42f),
+            listOf(0.0f to 1.0f),
+            listOf(0.0f to 0.42f, 0.58f to 1.0f),
+        )
+        val flashes = listOf(listOf(0.10f), listOf(0.10f, 0.26f, 0.42f, 0.58f, 0.74f), listOf(0.10f, 0.68f))
         val play = ramp(t, 250, 2900)
         val rowH = height / 3f
+        val x0 = 54 * d; val x1 = width * 0.44f
+        val fw = min(rowH * 0.58f, (width - (x1 + 22 * d) - 10 * d) / 1.96f)
+        val fh = fw * 1.42f
+        val rx = x1 + 22 * d
         for ((i, row) in rows.withIndex()) {
             val cy = rowH * i + rowH / 2f
-            icon(c, row.first, 20 * d, cy - 8 * d, 24 * d, ORANGE)
-            label(c, row.second, 20 * d, cy + 16 * d, 7.5f, Ui.DIM)
-            val x0 = 48 * d; val x1 = width * 0.52f
-            line.shader = null; line.color = 0x22FFFFFF; line.strokeWidth = 2f * d
-            c.drawLine(x0, cy, x1, cy, line)
-            val px = lerp(x0, x1, play)
-            line.shader = LinearGradient(x0, 0f, px, 0f, 0x00FF7A1F, 0x99FF7A1F.toInt(), Shader.TileMode.CLAMP)
-            c.drawLine(x0, cy, max(x0 + 1f, px), cy, line); line.shader = null
+            icon(c, row.first, 22 * d, cy - 9 * d, 28 * d, ORANGE)
+            label(c, row.second, 22 * d, cy + 17 * d, 8f, Ui.DIM)
+            fun xAt(f: Float) = lerp(x0, x1, f)
+            for ((s0, s1) in segs[i]) {
+                line.shader = null; line.color = 0x22FFFFFF; line.strokeWidth = 2f * d
+                c.drawLine(xAt(s0), cy, xAt(s1), cy, line)
+                val pf = play.coerceIn(s0, s1)
+                if (play > s0) {
+                    line.shader = LinearGradient(xAt(s0), 0f, xAt(pf) + 1f, 0f, 0x00FF7A1F, 0x99FF7A1F.toInt(), Shader.TileMode.CLAMP)
+                    c.drawLine(xAt(s0), cy, max(xAt(s0) + 1f, xAt(pf)), cy, line); line.shader = null
+                }
+                // the press that starts this segment
+                val tapSince = ((play - s0) * 2650).toLong() + 120
+                if (tapSince in 0..520) ripple(c, xAt(s0) + 2 * d, cy - 17 * d, tapSince / 520f)
+            }
             var fired = 0
             val sinceList = ArrayList<Long>()
             for (f in flashes[i]) {
-                val fx = lerp(x0, x1, f)
+                val fx = xAt(f)
                 val since = ((play - f) * 2650).toLong()
                 if (play >= f) { fired++; sinceList.add(since) }
                 val glow = if (since in 0..380) 1f - since / 380f else 0f
                 if (play >= f) spark(c, fx, cy, (3.5f + 3.5f * glow) * d, glow)
                 else { fill.color = 0x33FFFFFF; c.drawCircle(fx, cy, 2 * d, fill) }
-                if (i == 2 && since in 0..420) ripple(c, fx, cy - 16 * d, since / 420f)
             }
-            val fw = min(rowH * 0.42f, width * 0.16f); val fh = fw * 1.42f
-            val rx = width * 0.60f; val top = cy - fh / 2
+            val top = cy - fh / 2
             when (i) {
                 0 -> if (fired > 0) {
                     val s = back(ramp(sinceList[0], 0, 320))
@@ -426,28 +454,31 @@ class GuideStage(ctx: Context) : View(ctx) {
         icon(c, Ui.Icon.DRAG, right.left + 10 * d, top - 18 * d, 20 * d, ORANGE)
         label(c, "DRAG", right.left + 26 * d, top - 14 * d, 9.5f, Ui.SOFT, Paint.Align.LEFT)
 
-        // --- BLUR ---
+        // --- BLUR --- smear that grows smoothly toward the edges; the middle stays sharp
         val bFire = 500L
         val smear = easeOut(ramp(t, 850, 1750))
         val bLit = if (t >= bFire) 1f else 0f
         if (smear <= 0f) shot(c, left, bLit)
         else {
-            shot(c, left, bLit)
-            for (k in 1..6) {
-                c.saveLayerAlpha(left.left, left.top, left.right, left.bottom, (46 * smear).toInt())
-                c.translate(k * smear * left.width() * 0.045f, 0f)
-                shot(c, left, bLit, grainOn = false)
+            val bmp = cachedShot(left.width().toInt(), left.height().toInt(), bLit)
+            val strips = 24
+            val sw = left.width() / strips
+            for (j in 0 until strips) {
+                val sx0 = left.left + j * sw
+                val mid = (j + 0.5f) / strips * 2f - 1f            // -1 (left edge) .. 1 (right edge)
+                val edge = clamp01((abs(mid) - 0.12f) / 0.88f).let { it * it }
+                val dir = if (mid < 0) -1f else 1f
+                c.save(); c.clipRect(sx0, left.top, sx0 + sw + 1f, left.bottom)
+                bmpPaint.alpha = 255
+                c.drawBitmap(bmp, left.left, left.top, bmpPaint)
+                for (k in 1..6) {
+                    bmpPaint.alpha = (52 * smear * edge).toInt()
+                    if (bmpPaint.alpha < 2) break
+                    c.drawBitmap(bmp, left.left + dir * k * smear * edge * left.width() * 0.035f, left.top, bmpPaint)
+                }
                 c.restore()
             }
-            // the middle stays sharp
-            c.save()
-            val o = Path().apply {
-                addOval(RectF(left.centerX() - left.width() * 0.3f, left.top + left.height() * 0.28f,
-                    left.centerX() + left.width() * 0.3f, left.bottom + left.height() * 0.05f), Path.Direction.CW)
-            }
-            c.clipPath(o)
-            shot(c, left, bLit)
-            c.restore()
+            c.save(); c.clipRect(left); c.drawRect(left, grain); c.restore()
         }
         flashBurst(c, left, flashA(t - bFire))
         corners(c, left)
@@ -482,7 +513,7 @@ class GuideStage(ctx: Context) : View(ctx) {
         line.color = 0x22FFFFFF; c.drawLine(right.left, by, right.right, by, line)
         line.color = ORANGE; c.drawLine(right.left, by, lerp(right.left, right.right, open), by, line)
         if (t >= dFire) spark(c, right.right, by, 4 * d, flashA(t - dFire))
-        ledText(c, "1/5 S", right.centerX(), by + 19 * d, 9f)
+        label(c, "1/5 sec", right.centerX(), by + 18 * d, 8f, Ui.DIM)
     }
 
     /** One frame drifting from night (flash pops) to day (no flash). */

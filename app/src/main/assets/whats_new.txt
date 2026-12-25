@@ -1,3 +1,6 @@
+v0.49
+- How it works: bigger shot-mode examples, clearer Double (two separate presses) and a smoother Blur
+
 v0.48
 - A more polished How it works: real-looking flash photos, the camera screen itself, and clearer rolls (hidden until 8 AM)
 
